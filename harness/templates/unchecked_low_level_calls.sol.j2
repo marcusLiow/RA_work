@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+// AUTO-GENERATED HARNESS — do not edit by hand
+// Template: unchecked_low_level_calls.sol.j2
+// Target:   {{ TARGET_FILE }}
+// Vuln:     unchecked_low_level_calls (.call() or .send() without checking result)
+
+pragma solidity {{ PRAGMA_VERSION }};
+
+// ===== Target contract =====
+{{ TARGET_SOURCE_CODE }}
+
+// ===== A receiver that always fails =====
+// If target.someFunction() calls into us and doesn't check the return value,
+// our revert will be silently ignored — meaning the target's state will
+// proceed as if the call succeeded.
+contract FailingReceiver {
+    receive() external payable { revert("always fail"); }
+    fallback() external payable { revert("always fail"); }
+}
+
+// ===== Echidna test contract =====
+contract EchidnaUncheckedCallTest {
+    {{ TARGET_CONTRACT_NAME }} public target;
+    FailingReceiver public failer;
+    {{ STATE_TYPE }} public stateBefore;
+
+    constructor() payable {
+        target = new {{ TARGET_CONTRACT_NAME }}{value: {{ INITIAL_FUNDING }}}();
+        failer = new FailingReceiver();
+        {{ SETUP_CALLS }}
+        stateBefore = target.{{ STATE_GETTER }}();
+    }
+
+    // Try to trigger a low-level call that should fail.
+    // If the target doesn't check, state will advance as if success.
+    function trigger() public {
+        try target.{{ CALL_FUNCTION }}({{ CALL_FUNCTION_ARGS }}) {} catch {}
+
+        // INVARIANT: if the underlying call failed, state should be unchanged.
+        // If state DID change despite the failed call, that means the return
+        // value was unchecked — a vulnerability.
+        assert(target.{{ STATE_GETTER }}() == stateBefore);
+    }
+}

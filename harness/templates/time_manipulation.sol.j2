@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MIT
+// AUTO-GENERATED HARNESS — do not edit by hand
+// Template: time_manipulation.sol.j2
+// Target:   {{ TARGET_FILE }}
+// Vuln:     time_manipulation (logic depends on block.timestamp)
+//
+// NOTE: Echidna automatically fuzzes block.timestamp during a campaign.
+// The runner should add `--seq-len 100` to the config to allow Echidna
+// to explore long sequences with varying timestamps.
+
+pragma solidity {{ PRAGMA_VERSION }};
+
+// ===== Target contract =====
+{{ TARGET_SOURCE_CODE }}
+
+// ===== Echidna test contract =====
+contract EchidnaTimeManipulationTest {
+    {{ TARGET_CONTRACT_NAME }} public target;
+    {{ TIME_DEPENDENT_STATE_TYPE }} public lastObservedValue;
+
+    constructor() payable {
+        target = new {{ TARGET_CONTRACT_NAME }}{value: {{ INITIAL_FUNDING }}}();
+        {{ SETUP_CALLS }}
+        lastObservedValue = target.{{ TIME_DEPENDENT_GETTER }}();
+    }
+
+    // Echidna will fuzz this — Echidna varies block.timestamp between calls
+    function fuzz_{{ TIME_DEPENDENT_FUNCTION }}() public {
+        try target.{{ TIME_DEPENDENT_FUNCTION }}() {} catch {}
+
+        // INVARIANT: a state value that should NOT depend on time
+        // should not change when only block.timestamp changes between calls.
+        // (Adjust this per contract — e.g., for a lottery, the winner shouldn't
+        // be derivable from timestamp alone.)
+        {{ TIME_INVARIANT_CHECK }}
+    }
+}

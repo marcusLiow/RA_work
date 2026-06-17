@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+// AUTO-GENERATED HARNESS — do not edit by hand
+// Template: reentrancy.sol.j2
+// Target:   {{ TARGET_FILE }}
+// Vuln:     reentrancy
+
+pragma solidity {{ PRAGMA_VERSION }};
+
+// ===== Target contract (pasted from source) =====
+{{ TARGET_SOURCE_CODE }}
+
+// ===== Echidna attacker =====
+contract EchidnaReentrancyTest {
+    {{ TARGET_CONTRACT_NAME }} public target;
+    uint256 public totalReceived;
+    uint256 public constant REWARD = {{ REWARD_AMOUNT }};
+
+    constructor() payable {
+        // Deploy target with initial funding
+        target = new {{ TARGET_CONTRACT_NAME }}{value: {{ INITIAL_FUNDING }}}();
+
+        // Setup steps to make this contract eligible to call the vulnerable function
+        {{ SETUP_CALLS }}
+    }
+
+    // Malicious fallback — re-enters when receiving ETH
+    receive() external payable {
+        totalReceived += msg.value;
+        if (address(target).balance >= REWARD) {
+            try target.{{ VULNERABLE_FUNCTION }}() {} catch {}
+        }
+    }
+
+    // Echidna entry point
+    function trigger_attack() external {
+        try target.{{ VULNERABLE_FUNCTION }}() {} catch {}
+        assert(totalReceived <= REWARD);
+    }
+}

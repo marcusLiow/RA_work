@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+// AUTO-GENERATED HARNESS — do not edit by hand
+// Template: arithmetic.sol.j2
+// Target:   {{ TARGET_FILE }}
+// Vuln:     arithmetic (integer overflow/underflow)
+//
+// NOTE: Solidity 0.8.0+ has built-in overflow/underflow protection.
+// This template is most useful for contracts using older pragmas OR
+// contracts that use `unchecked { ... }` blocks.
+
+pragma solidity {{ PRAGMA_VERSION }};
+
+// ===== Target contract =====
+{{ TARGET_SOURCE_CODE }}
+
+// ===== Echidna attacker =====
+contract EchidnaArithmeticTest {
+    {{ TARGET_CONTRACT_NAME }} public target;
+
+    constructor() payable {
+        target = new {{ TARGET_CONTRACT_NAME }}{value: {{ INITIAL_FUNDING }}}();
+        {{ SETUP_CALLS }}
+    }
+
+    // Fuzz the function that performs arithmetic with extreme inputs.
+    // Echidna will randomly try huge numbers, zeros, max uint, etc.
+    function fuzz_{{ ARITHMETIC_FUNCTION }}({{ FUZZ_PARAMS_SIGNATURE }}) public {
+        try target.{{ ARITHMETIC_FUNCTION }}({{ FUZZ_PARAMS_NAMES }}) {} catch {}
+
+        // INVARIANT: after any operation, the state should remain consistent.
+        // For most contracts, this means tracked totals shouldn't exceed
+        // some logical maximum (e.g., total supply, contract balance).
+        assert({{ STATE_INVARIANT }});
+    }
+}

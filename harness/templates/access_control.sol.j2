@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+// AUTO-GENERATED HARNESS — do not edit by hand
+// Template: access_control.sol.j2
+// Target:   {{ TARGET_FILE }}
+// Vuln:     access_control (missing/broken permission checks)
+
+pragma solidity {{ PRAGMA_VERSION }};
+
+// ===== Target contract =====
+{{ TARGET_SOURCE_CODE }}
+
+// ===== Echidna attacker =====
+// Strategy: deploy target as ONE address, then have a DIFFERENT address try
+// to call privileged functions. If they succeed when they shouldn't, the
+// access control is broken.
+contract EchidnaAccessControlTest {
+    {{ TARGET_CONTRACT_NAME }} public target;
+    address public constant ATTACKER = address(0xBADBAD);
+    {{ PRIVILEGED_STATE_TYPE }} public initialPrivilegedState;
+
+    constructor() payable {
+        target = new {{ TARGET_CONTRACT_NAME }}{value: {{ INITIAL_FUNDING }}}();
+        {{ SETUP_CALLS }}
+
+        // Snapshot the privileged state before any attack
+        initialPrivilegedState = target.{{ PRIVILEGED_GETTER }}();
+    }
+
+    // Echidna will randomly call this — simulating an attacker
+    function attack_{{ PRIVILEGED_FUNCTION }}({{ FUZZ_PARAMS_SIGNATURE }}) public {
+        // Call from this contract (not the deployer) — should fail if
+        // access control is correct.
+        try target.{{ PRIVILEGED_FUNCTION }}({{ FUZZ_PARAMS_NAMES }}) {} catch {}
+
+        // INVARIANT: privileged state should be unchanged after non-admin call
+        assert(target.{{ PRIVILEGED_GETTER }}() == initialPrivilegedState);
+    }
+}
