@@ -35,3 +35,13 @@ REPOSITORY_GUIDE.md
 show_flow.py
 
 
+
+*.py.bak
+my_contracts/
+graphs/testing/my_contracts_graphs/
+validation/
+BUILD_RUNNER.md
+HARNESS_PLAN.md
+WORKFLOW.md
+sco_models/model_hetero.py
+sco_models/model_node_classification.py
