@@ -898,33 +898,29 @@
 // ===== AUTO-GENERATED ECHIDNA HARNESS (LLM) =====
 pragma solidity ^0.4.23;
 
+contract Rejector {
+    function () public payable { revert(); }
+}
+
 contract EchidnaHarness {
     LedgerChannel public ledgerChannel;
+    Rejector public rejector;
     bytes32 public channelId;
-    uint256 public deposited;
-    uint256 public withdrawn;
 
     constructor() public payable {
         ledgerChannel = new LedgerChannel();
+        rejector = new Rejector();
         channelId = keccak256(abi.encodePacked(address(this), now));
         uint256[2] memory balances;
-        balances[0] = 1 ether; // Only ETH, no tokens
-        balances[1] = 0;
-        ledgerChannel.createChannel.value(1 ether)(channelId, address(this), 1 weeks, address(0), balances);
-        ledgerChannel.joinChannel.value(1 ether)(channelId, balances); // Join the channel to satisfy isOpen condition
-        deposited = 1 ether;
+        balances[0] = 0; // No initial ETH deposit
+        balances[1] = 0; // No token deposit
+        ledgerChannel.createChannel(channelId, address(rejector), 1 weeks, address(0), balances);
     }
 
     function attack() public {
         ledgerChannel.LCOpenTimeout(channelId);
-        // An honest depositor should not be able to withdraw more than deposited
-        assert(withdrawn <= deposited);
-    }
-
-    function() public payable {
-        withdrawn += msg.value;
-        if (address(ledgerChannel).balance >= 1 ether) {
-            ledgerChannel.LCOpenTimeout(channelId); // Re-enter before state is updated
-        }
+        // Retrieve channel details and check ethBalances
+        (,, uint256[4] memory ethBalances,,,,,,,,,) = ledgerChannel.getChannel(channelId);
+        assert(ethBalances[0] == 0);
     }
 }

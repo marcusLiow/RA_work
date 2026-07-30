@@ -106,8 +106,9 @@ contract EchidnaHarness {
 
     function EchidnaHarness() public payable {
         target = new ACCURAL_DEPOSIT();
-        target.Deposit.value(1 ether)();  // attacker deposits 1 ETH
-        deposited = 1 ether;
+        target.Initialized();  // Initialize the contract to allow further actions
+        target.Deposit.value(2 ether)();  // attacker deposits 2 ETH to ensure sufficient balance
+        deposited = 2 ether;
     }
 
     function attack() public {

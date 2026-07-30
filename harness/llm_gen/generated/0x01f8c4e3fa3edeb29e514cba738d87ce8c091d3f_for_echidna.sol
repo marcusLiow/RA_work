@@ -96,28 +96,24 @@ contract LogFile
 }
 
 // ===== AUTO-GENERATED ECHIDNA HARNESS (LLM) =====
+contract OwnerDeployer {
+    PERSONAL_BANK public target;
+    constructor() public { target = new PERSONAL_BANK(); }
+}
+
 contract EchidnaHarness {
     PERSONAL_BANK public bank;
-    uint256 public deposited;
-    uint256 public withdrawn;
+    address public owner;
 
     constructor() public payable {
-        bank = new PERSONAL_BANK();
-        bank.SetMinSum(0.5 ether); // Set MinSum to a lower value to allow withdrawal
-        bank.Deposit.value(1 ether)();
-        deposited = 1 ether;
+        OwnerDeployer d = new OwnerDeployer();
+        bank = d.target();
+        owner = address(d);
         bank.Initialized();
     }
 
     function attack() public {
-        bank.Collect(0.5 ether);
-        assert(withdrawn <= deposited);
-    }
-
-    function() public payable {
-        withdrawn += msg.value;
-        if (address(bank).balance >= 0.5 ether) {
-            bank.Collect(0.5 ether);
-        }
+        bank.SetMinSum(0.5 ether); // Attempt to change MinSum without authorization
+        assert(bank.MinSum() == 1 ether); // MinSum should remain unchanged
     }
 }

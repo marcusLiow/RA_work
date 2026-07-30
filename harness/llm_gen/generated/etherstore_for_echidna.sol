@@ -52,7 +52,6 @@ contract EchidnaHarness {
 
     function attack() public {
         store.withdrawFunds(1 ether);
-        // an honest depositor can never withdraw more than it deposited
         assert(withdrawn <= deposited);   // assertion fails => reentrancy CONFIRMED
     }
 

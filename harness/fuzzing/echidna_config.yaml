@@ -1,0 +1,19 @@
+# Echidna config for the reentrancy test
+# Gives the test contract enough ETH to deploy target with 1 ETH funding
+
+testMode: assertion
+testLimit: 50000
+
+# Fixed RNG seed -> reproducible runs (same verdict each time, no STATIC_ONLY
+# vs CONFIRMED flapping between runs).
+seed: 1
+
+# Test contract (harness) starting balance. Generous so harnesses can seed pots
+# and meet large msg.value requirements (e.g. games requiring 10 ETH/play).
+balanceContract: 1000000000000000000000
+
+# Each sender address starts with this much
+balanceAddr: 10000000000000000000
+
+# Suppress noisy output
+coverage: false
