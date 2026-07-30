@@ -30,6 +30,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 import fuzz_finding   # noqa: E402
 import fuzz_foundry as ff  # noqa: E402
 
@@ -129,7 +130,7 @@ def main():
     ap.add_argument("--budget", type=int, default=240, help="ityfuzz wall-clock seconds")
     ap.add_argument("--no-install", action="store_true")
     ap.add_argument("--dep-timeout", type=int, default=400)
-    ap.add_argument("--clone-root", default="/data/marcusliow/tmp_repos_broad")
+    ap.add_argument("--clone-root", default=config.CLONE_ROOT)
     ap.add_argument("--clone-timeout", type=int, default=500)
     ap.add_argument("--out", default=os.path.join(HERE, "ityfuzz_report"))
     args = ap.parse_args()

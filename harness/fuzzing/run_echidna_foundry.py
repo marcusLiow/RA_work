@@ -47,10 +47,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 import fuzz_finding       # noqa: E402
 import fuzz_foundry as ff  # noqa: E402
 
-ECHIDNA = "/data/marcusliow/tools/echidna/echidna"
+ECHIDNA = config.ECHIDNA
 # echidna shells out to `forge` (build), `crytic-compile` and `slither` -- make sure the
 # foundry bin AND this interpreter's bin dir (the conda env that has crytic-compile/slither)
 # are on PATH, so the tool works no matter how it's launched (e.g. by a workflow agent).
@@ -179,7 +180,7 @@ def main():
     ap.add_argument("--coverage", action="store_true")
     ap.add_argument("--no-install", action="store_true")
     ap.add_argument("--dep-timeout", type=int, default=400)
-    ap.add_argument("--clone-root", default="/data/marcusliow/tmp_repos_broad")
+    ap.add_argument("--clone-root", default=config.CLONE_ROOT)
     ap.add_argument("--clone-timeout", type=int, default=500)
     ap.add_argument("--out", default=os.path.join(HERE, "echidna_foundry_report"))
     args = ap.parse_args()

@@ -18,9 +18,10 @@ from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 import agent  # noqa: E402
 
-DATA = "/data/marcusliow/ge-sc-llm/experiments/ge-sc-data/source_code"
+DATA = config.DATA_DIR
 _MARK = agent._MARKER
 
 

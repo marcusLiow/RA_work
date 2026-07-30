@@ -36,6 +36,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 for _p in (os.path.expanduser("~/.ityfuzz/bin"), os.path.expanduser("~/.foundry/bin"),
            os.path.dirname(sys.executable)):
     if os.path.isdir(_p) and _p not in os.environ.get("PATH", "").split(os.pathsep):
@@ -45,7 +46,7 @@ import run_ityfuzz_inline as ity_inline   # noqa: E402  (reuse its solc picker)
 
 PY = sys.executable
 SCRATCH = os.path.join(os.environ.get("TMPDIR", "/tmp"), "fuzz_py_run")
-CLONE_ROOT = "/data/marcusliow/tmp_repos_broad"
+CLONE_ROOT = config.CLONE_ROOT
 
 
 # --------------------------------------------------------------------------- helpers

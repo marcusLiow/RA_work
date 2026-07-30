@@ -16,9 +16,10 @@ import argparse, glob, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 import agent, run_echidna as _re  # noqa: E402
 
-DATA = "/data/marcusliow/ge-sc-llm/experiments/ge-sc-data/source_code"
+DATA = config.DATA_DIR
 
 
 def annotated_lines(path):

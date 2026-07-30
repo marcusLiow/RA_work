@@ -28,6 +28,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 _FOUNDRY = os.path.expanduser("~/.foundry/bin")
 if os.path.isdir(_FOUNDRY):
     os.environ["PATH"] = _FOUNDRY + os.pathsep + os.environ["PATH"]
@@ -118,7 +119,7 @@ def main():
     ap.add_argument("--no-fuzz", action="store_true", help="stop after build+locate (no API)")
     ap.add_argument("--vuln-type", default="reentrancy")
     ap.add_argument("--model", default="gpt-4o")
-    ap.add_argument("--clone-root", default="/data/marcusliow/tmp_repos_broad")
+    ap.add_argument("--clone-root", default=config.CLONE_ROOT)
     ap.add_argument("--clone-timeout", type=int, default=600)
     ap.add_argument("--build-timeout", type=int, default=900)
     ap.add_argument("--rt-test-limit", type=int, default=5000)

@@ -23,6 +23,10 @@ import re
 import subprocess
 import sys
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import config  # noqa: E402  (external paths: repo root, corpus, clones, echidna)
+
 BIN = os.path.dirname(sys.executable)
 # Ensure solc / solc-select / crytic-compile are on PATH for echidna's children,
 # even if the conda env isn't "activated" in the calling shell.
@@ -33,7 +37,7 @@ if os.path.isdir(_FOUNDRY_BIN):
 SOLC_SELECT = os.path.join(BIN, "solc-select")
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEN_DIR = os.path.join(HERE, "generated")
-ECHIDNA = "/data/marcusliow/tools/echidna/echidna"
+ECHIDNA = config.ECHIDNA
 DEFAULT_CONFIG = os.path.join(HERE, "echidna_config.yaml")   # self-contained in the component
 COVERAGE_CONFIG = os.path.join(HERE, "echidna_config_coverage.yaml")  # same but coverage: true
 

@@ -27,8 +27,12 @@ import re
 import subprocess
 import sys
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import config  # noqa: E402  (external paths: repo root, corpus, clones, echidna)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = "/data/marcusliow/ge-sc-llm"
+REPO_ROOT = config.REPO_ROOT
 ITYFUZZ = os.path.expanduser("~/.ityfuzz/bin/ityfuzz")
 for p in (os.path.expanduser("~/.ityfuzz/bin"), os.path.dirname(sys.executable)):
     if os.path.isdir(p) and p not in os.environ.get("PATH", "").split(os.pathsep):

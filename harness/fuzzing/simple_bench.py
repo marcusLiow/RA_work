@@ -17,11 +17,12 @@ from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 import fuzz          # noqa: E402  (detect_sol for the free pre-flight)
 import agent         # noqa: E402  (STRATEGIES -> which types have an oracle)
 
 PY = sys.executable
-DATA = "/data/marcusliow/ge-sc-llm/experiments/ge-sc-data/source_code"
+DATA = config.DATA_DIR
 TYPES = ["access_control", "arithmetic", "reentrancy", "time_manipulation",
          "unchecked_low_level_calls", "denial_of_service", "front_running"]
 

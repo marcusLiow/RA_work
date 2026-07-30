@@ -20,11 +20,11 @@ from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import config  # noqa: E402  (external paths)
 import fuzz_finding  # noqa: E402
 
 PY = sys.executable
-DEFAULT_DIR = ("/data/marcusliow/ge-sc-llm/data_collection/"
-               "batch_1_extracted_contracts/tier_1_complete")
+DEFAULT_DIR = config.FINDINGS_DIR
 BRANCH_RE = re.compile(r"(https?://github\.com/[^/]+/[^/]+/blob/)([^/]+)(/.+)")
 
 
@@ -110,7 +110,7 @@ def main():
     ap.add_argument("--per-repo", type=int,
                     help="sample at most N distinct targets PER REPO (balanced sample: gives "
                          "deployability signal for every repo instead of N targets from one repo)")
-    ap.add_argument("--clone-root", default="/data/marcusliow/tmp_repos_broad")
+    ap.add_argument("--clone-root", default=config.CLONE_ROOT)
     ap.add_argument("--per-target-timeout", type=int, default=2400)
     args = ap.parse_args()
 
