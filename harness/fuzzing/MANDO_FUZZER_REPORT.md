@@ -1,6 +1,71 @@
 # MANDO-Fuzzer: Dynamic Confirmation of Static Vulnerability Predictions in Smart Contracts
 
-**Technical report — 10 weeks of work, May–July 2026**
+<!-- FILL THESE IN BEFORE SUBMISSION -->
+**Author:** *[your name]*
+**Student ID:** *[id]*
+**Course / Programme:** *[course code and title]*
+**Supervisor:** *[supervisor name]*
+**Institution:** *[institution]*
+**Period:** May – July 2026 (10 weeks)
+**Date:** *[submission date]*
+
+---
+
+## System overview
+
+```
+                        INPUT
+                          |
+                 +--------v---------+
+                 |     fuzz.py      |   detect_sol(): invokes the compiler
+                 |     (router)     |   to decide, rather than guessing
+                 +--------+---------+
+                          |
+        SELF_CONTAINED    |    .json finding / NEEDS_REPO
+        +-----------------+------------------+
+        |                                    |
+        v                                    v
+  PATH A - inline                      PATH B - real-world
+        |                                    |
+  run_ityfuzz_inline.py              fuzz_finding.py
+  (generic detectors,                (clone repo @ commit,
+   no LLM, no oracle)                 submodules, deps)
+        |                                    |
+  fuzz_dataset.py                    fuzz_foundry.py
+        |                                    |
+     agent.py  <--- LLM writes ---> deployment BY INHERITANCE
+   (oracle + gates +                (reuse the audited repo's
+    repair loop)                     own test setUp())
+        |                                    |
+  run_echidna.py                     run_ityfuzz.py
+                                     run_echidna_foundry.py
+        |                                    |
+        +-----------------+------------------+
+                          |
+                     RAW VERDICT
+                  (CONFIRMED / STATIC_ONLY /
+                   ERROR / HARNESS_FAILED)
+                          |
+                 +--------v---------------+
+                 |  verify_confirms.py    |   THE SOUNDNESS GATE
+                 |                        |
+                 |  agent.make_safe_      |   generate a FIXED twin,
+                 |    variant()           |   re-run the SAME harness
+                 |  agent.negative_       |
+                 |    control()           |
+                 +--------+---------------+
+                          |
+        fails on buggy AND passes on fixed?
+        +-----------------+------------------+
+        | yes                                | no
+        v                                    v
+    VERIFIED                              UNSOUND
+  (real bug, sound oracle)            (false positive)
+
+
+  MANDO integration:  mando_targets.py  ->  work list  ->  fuzz.py
+     predicted_label SELECTS targets; true_label SCORES only, post-hoc
+```
 
 ---
 
@@ -190,7 +255,7 @@ python fuzz.py finding_64841.json --model claude-sonnet-5 --budget 60
 
 **Gotcha.** `--model` must reach every stage. An earlier defect plumbed it into the real-world path but
 not the inline one, so inline runs silently used a stale default and returned HTTP 404 — **while
-printing a green `✅ BUG FOUND` from the ItyFuzz stage that had run correctly.** A crashed stage
+printing a green `yes BUG FOUND` from the ItyFuzz stage that had run correctly.** A crashed stage
 rendering as a passing verdict is the single most dangerous failure mode in this system, and it recurs
 in §8.4.
 
@@ -706,7 +771,7 @@ unlocked roughly 890 previously unreachable chunks. Measured A/B across the anno
 significant benefit.**
 
 **Disposition.** Retrieval is disabled by default (`MANDO_RAG=1` to enable) rather than deleted, so the
-negative result stays inspectable. Full record in `RAG_INTEGRATION_REPORT.md`. Two alternatives with
+negative result stays inspectable. Full record in the supplementary document `RAG_INTEGRATION_REPORT.md` (not included here). Two alternatives with
 better published evidence remain untried: version-conditioned prompting (a `solc` version cheat-sheet;
 49.6% of Solidity compile errors are version or type-system issues) and richer repository context.
 
@@ -743,7 +808,7 @@ but it is not yet implemented.
 The most dangerous defect class encountered, three instances:
 
 1. `--model` reached the real-world path but not the inline one. Inline runs used a stale default,
-   returned HTTP 404 — and printed `✅ BUG FOUND` from the ItyFuzz stage that *had* run.
+   returned HTTP 404 — and printed `yes BUG FOUND` from the ItyFuzz stage that *had* run.
 2. `simple_bench.py` had no `--model` flag at all; the benchmark silently used a different model than
    requested.
 3. `verify_confirms.py` defaults its model independently of the run being verified. Verifying a Claude
@@ -868,6 +933,70 @@ can actually justify.
 The honest summary is a pipeline that is **precise but incomplete**, whose remaining error is
 concentrated in one diagnosed class, and whose most valuable component is the one that throws results
 away.
+
+---
+
+## 13. References
+
+> **VERIFY BEFORE SUBMISSION.** The works below are named in this report and are real, but the
+> bibliographic details were written from memory and have **not** been checked against the published
+> record. Authors, venues, years and page numbers must be confirmed — and the quantitative claims
+> marked (†) re-checked at source — before this document is submitted. Do not submit this section
+> as-is.
+
+**Systems this work builds on**
+
+- **MANDO** — heterogeneous graph embeddings for fine-grained smart-contract vulnerability detection.
+  The static detector whose predictions this work confirms. *(Verify: authors, venue, year.)*
+- **Echidna** — property-based fuzzer for Ethereum smart contracts, Trail of Bits. Used as the
+  primary oracle-driven fuzzer. *(Verify: ISSTA paper details.)*
+- **ItyFuzz** — snapshot-based smart-contract fuzzer with built-in vulnerability detectors. Used for
+  oracle-free generic detection. *(Verify: ISSTA paper details.)*
+- **Foundry** (`forge`) — Solidity testing and fuzzing toolchain. Provides the real-world execution
+  environment and stateful invariant testing.
+- **SmartBugs** — curated vulnerability dataset and analysis framework. Source of the 128 contracts
+  carrying line-level ground-truth annotations (§3.2).
+- **`crytic-properties`** — Trail of Bits' reusable property library for ERC20/721/4626 and
+  arithmetic. Considered as a retrieval corpus in §8.1.
+
+**Work referenced in the discussion**
+
+- **SmartInv** — invariant inference for smart contracts using multimodal learning. Cited in §8.6 as
+  context for LLM-based specification generation.
+- **Trace2Inv** — invariant inference from execution traces. Cited as a non-LLM alternative.
+- **PropertyGPT** — retrieval-augmented property generation for smart-contract verification. **The
+  approach attempted and measured in §8.1**; our negative result concerns this recipe applied to our
+  setting, and should not be read as a refutation of the original work, which evaluates a different
+  pipeline.
+- **FLAMES** (†) — fine-tuning for specification/mitigation generation. §8.6 cites 44.5% match and
+  20.4% mitigation. **These figures came from a literature review conducted during this project and
+  must be re-verified at source before quoting.**
+- **SolContractEval** (†) — Solidity code-generation benchmark. §8.1 cites the finding that 49.6% of
+  Solidity compile errors are version or type-system related, and per-model `pass@1` / `compile@1`
+  figures. **Re-verify before quoting.**
+
+**Note on the two (†) items.** Both are used in this report only to justify a *decision* — to
+deprioritise fine-tuning, and to identify version-conditioned prompting as a promising untried lever.
+Neither underpins any measured result reported here. If a figure proves wrong, the corresponding
+decision may need revisiting, but no result in §7 depends on it.
+
+---
+
+## Appendix A. Supplementary material (not included in this document)
+
+The report cites the following, which live alongside the code rather than in this document:
+
+| document | contains |
+|---|---|
+| `RAG_INTEGRATION_REPORT.md` | full record of both retrieval attempts, the five defects found, and the A/B methodology |
+| `ORACLE_BUILD_NOTES.md` | running development notes: per-finding build log for the real-world path |
+| `README.md` | component quick reference: per-file purpose, usage, verdict taxonomy |
+| `bench_claude.json` / `verified_claude.json` | raw and verified results for the §7.2 benchmark |
+| `diag_missed.json` | per-contract coverage data for the §7.6 diagnostic |
+| `origin_smoke.json` / `verified_origin_smoke.json` | raw and verified results for the §7.4 seven-type run |
+| `mando_run_reentrancy.json` / `verified_mando_run.json` | the §7.5 two-stage bridge results |
+
+Every quantitative claim in §7 is re-derivable from these files.
 
 ---
 
