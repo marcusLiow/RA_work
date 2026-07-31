@@ -1,0 +1,13 @@
+# Build output and run artefacts -- regenerated on every run, never source.
+generated/
+coverage/
+crytic-export/
+__pycache__/
+*.pyc
+usage.jsonl
+usage_probe.jsonl
+# Benchmark / run results: evidence for a report, not part of the component.
+origin_smoke.json
+mando_run_*.json
+verified_*.json
+bench_*.json
