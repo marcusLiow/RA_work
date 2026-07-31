@@ -50,9 +50,17 @@ def main():
     out = []
     for i, r in enumerate(conf, 1):
         name, vuln = r["file"], r["type"]
+        # `vuln` is the CORPUS LABEL (the folder the .sol lives in). It is NOT
+        # necessarily the strategy that produced the confirming harness: bug types
+        # with no entry in agent.STRATEGIES (denial_of_service, front_running) run
+        # in all-strategies mode, so a denial_of_service file can be confirmed by,
+        # say, an access_control oracle. Looking the harness up by the label found
+        # nothing and silently skipped those rows as "unverified" -- i.e. exactly
+        # the bug types that most need checking could never be checked.
+        hvuln = r.get("echidna_vuln") or vuln      # the strategy that actually fired
         stem = name[:-4] if name.endswith(".sol") else name
-        src_path = os.path.join(DATA, vuln, "source_files", name)
-        gen = os.path.join(agent.GEN_DIR, f"{stem}__{vuln}_for_echidna.sol")
+        src_path = os.path.join(DATA, vuln, "source_files", name)   # label -> folder
+        gen = os.path.join(agent.GEN_DIR, f"{stem}__{hvuln}_for_echidna.sol")
         print(f"[{i}/{len(conf)}] {vuln:26} {name[:30]:30} ...", end=" ", flush=True)
 
         harness = harness_of(gen)
@@ -64,7 +72,7 @@ def main():
         src_text = open(src_path, errors="ignore").read()
         m = re.search(r"pragma\s+solidity\s*([^;]+);", src_text)
         prag = m.group(1).strip() if m else "0.4.25"
-        target = {"contract": name, "source_path": src_path, "vuln_type": vuln, "pragma": prag}
+        target = {"contract": name, "source_path": src_path, "vuln_type": hvuln, "pragma": prag}
         solc_v = agent.ensure_solc(agent.pragma_to_solc(prag))
 
         safe = agent.make_safe_variant(target, args.model)
@@ -73,7 +81,7 @@ def main():
             out.append({**r, "soundness": "unverified", "why": "safe-variant generation failed"})
             continue
         verdict = agent.negative_control(harness, safe, solc_v,
-                                         f"verify_{stem}__{vuln}",
+                                         f"verify_{stem}__{hvuln}",
                                          args.rt_limit, args.rt_timeout)
         mark = {"verified": "VERIFIED  ✅", "unsound": "UNSOUND   ❌ (false positive)",
                 "unverified": "UNVERIFIED ⚠️"}[verdict]
