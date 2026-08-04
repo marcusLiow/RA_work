@@ -13,7 +13,7 @@ unverified ones. This re-checks all of them on the same footing:
 
 Usage: python verify_confirms.py <bench.json> [--model gpt-4o] [--out verified.json]
 """
-import argparse, json, os, re, sys
+import argparse, difflib, json, os, re, sys
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,6 +64,60 @@ def _model_for_row(row, hvuln, explicit=None):
         f"Pass --model explicitly, matching the run you are verifying.")
 
 
+
+def emit_fix(out_dir, row, hvuln, src_path, src_text, safe_src, verdict):
+    """Write a VERIFIED fix as a reviewable unified diff.
+
+    Why this exists: make_safe_variant() already generates a corrected version of
+    every confirmed contract, the negative control uses it once, and then it is
+    discarded into a hidden cache file. But a `verified` verdict means precisely
+    that the test FAILS on the original and PASSES on this fix -- i.e. the fix is
+    *machine-checked*, not merely suggested. That is worth emitting.
+
+    Only `verified` fixes are written. On `unsound` the test fires on both
+    versions, so it tells us nothing about whether the fix is correct; presenting
+    such a fix as validated would be a straightforward misrepresentation.
+
+    A unified diff, not the rewritten file: the twin is a whole-file regeneration
+    and can run to tens of kilobytes, which nobody reviews. The diff shows only
+    what changed.
+    """
+    if verdict != "verified":
+        return None
+    os.makedirs(out_dir, exist_ok=True)
+    name = row["file"]
+    stem = name[:-4] if name.endswith(".sol") else name
+    path = os.path.join(out_dir, f"{stem}__{hvuln}.diff")
+
+    diff = "".join(difflib.unified_diff(
+        src_text.splitlines(keepends=True),
+        safe_src.splitlines(keepends=True),
+        fromfile=f"a/{name}", tofile=f"b/{name}", n=3))
+    if not diff.strip():
+        return None                      # twin identical to source -> nothing to suggest
+
+    header = [
+        f"# Suggested fix: {name}",
+        f"#",
+        f"# Vulnerability class : {hvuln}"
+        + (f"   (corpus label: {row.get('type')})" if row.get("type") != hvuln else ""),
+        f"# Evidence            : negative control VERIFIED -- the generated test fails",
+        f"#                       on the original and passes on this fix.",
+        f"# Confirmed by        : {row.get('confirmed_by') or 'echidna-oracle'}",
+        f"#",
+        f"# CAVEATS",
+        f"#  - This is the standard mitigation for this bug class, applied by a",
+        f"#    language model. It is not a bespoke analysis of this contract.",
+        f"#  - 'Verified' means the test discriminates this fix from the original.",
+        f"#    It does NOT prove the fix is complete, nor that the defect matches",
+        f"#    the corpus label.",
+        f"#  - Review before applying.",
+        "", ""]
+    with open(path, "w") as fh:
+        fh.write("\n".join(header) + diff)
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("bench")
@@ -72,6 +126,9 @@ def main():
                          "generated/<stem>__<bug>.meta.json. Only override "
                          "deliberately -- see _model_for_row()")
     ap.add_argument("--out")
+    ap.add_argument("--emit-fixes", metavar="DIR", nargs="?", const="fixes",
+                    help="write each VERIFIED fix as a unified diff into DIR "
+                         "(default 'fixes'). Only verified fixes are emitted.")
     ap.add_argument("--rt-limit", type=int, default=50000)
     ap.add_argument("--rt-timeout", type=int, default=300)
     args = ap.parse_args()
@@ -116,8 +173,14 @@ def main():
         verdict = agent.negative_control(harness, safe, solc_v,
                                          f"verify_{stem}__{hvuln}",
                                          args.rt_limit, args.rt_timeout)
+        fix_path = None
+        if args.emit_fixes:
+            fix_path = emit_fix(args.emit_fixes, r, hvuln, src_path, src_text,
+                                safe, verdict)
         mark = {"verified": "VERIFIED  ✅", "unsound": "UNSOUND   ❌ (false positive)",
                 "unverified": "UNVERIFIED ⚠️"}[verdict]
+        if fix_path:
+            mark += f"  -> {os.path.basename(fix_path)}"
         print(mark)
         out.append({**r, "soundness": verdict})
 
