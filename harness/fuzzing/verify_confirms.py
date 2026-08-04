@@ -34,10 +34,43 @@ def harness_of(gen_path):
     return s.split(_MARK, 1)[1].strip() if _MARK in s else None
 
 
+
+def _model_for_row(row, hvuln, explicit=None):
+    """Which model to use for the fixed twin.
+
+    This used to default to a hardcoded "gpt-4o", INDEPENDENTLY of whichever model
+    produced the run being verified. Verifying a Claude run without passing the
+    flag therefore called a different provider for every fix; with that provider's
+    quota exhausted, every row returned "unverified" and the output read as a clean
+    "0 verified" -- attributable to entirely the wrong cause.
+
+    The generation step already records the model it used in the harness's
+    meta.json, so read it from there. If it cannot be determined, fail loudly
+    rather than guessing: a silent wrong-model run is worse than no run.
+    """
+    if explicit:
+        return explicit
+    name = row["file"]
+    stem = name[:-4] if name.endswith(".sol") else name
+    meta = os.path.join(agent.GEN_DIR, f"{stem}__{hvuln}.meta.json")
+    try:
+        m = json.load(open(meta)).get("model")
+        if m:
+            return m
+    except Exception:
+        pass
+    raise SystemExit(
+        f"cannot determine the model for {name}: no 'model' field in {meta}.\n"
+        f"Pass --model explicitly, matching the run you are verifying.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("bench")
-    ap.add_argument("--model", default="gpt-4o")
+    ap.add_argument("--model",
+                    help="generation model. DEFAULT: read from the run's own "
+                         "generated/<stem>__<bug>.meta.json. Only override "
+                         "deliberately -- see _model_for_row()")
     ap.add_argument("--out")
     ap.add_argument("--rt-limit", type=int, default=50000)
     ap.add_argument("--rt-timeout", type=int, default=300)
@@ -75,7 +108,7 @@ def main():
         target = {"contract": name, "source_path": src_path, "vuln_type": hvuln, "pragma": prag}
         solc_v = agent.ensure_solc(agent.pragma_to_solc(prag))
 
-        safe = agent.make_safe_variant(target, args.model)
+        safe = agent.make_safe_variant(target, _model_for_row(r, hvuln, args.model))
         if not safe:
             print("UNVERIFIED (could not build safe twin)")
             out.append({**r, "soundness": "unverified", "why": "safe-variant generation failed"})

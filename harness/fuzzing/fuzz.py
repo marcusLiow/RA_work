@@ -124,6 +124,39 @@ def _best_echidna(rows):
     return max(rows, key=lambda r: order.get(r.get("verdict"), 1))
 
 
+# --------------------------------------------------------------------------- bug class
+# ItyFuzz reports its own detector names; the corpus uses SmartBugs class names.
+# This mapping is APPROXIMATE and deliberately conservative: anything not listed
+# yields None, which is reported as "unknown" rather than silently assumed to match.
+_DETECTOR_CLASS = {
+    "reentrancy": "reentrancy",
+    "selfdestruct": "access_control",     # unprotected selfdestruct is an access-control bug
+    "arbitrary_call": "access_control",
+    "integer_overflow": "arithmetic",
+}
+
+
+def _confirmed_class(ity_rec, ech_rec):
+    """Which bug class actually fired, as opposed to which one was claimed.
+
+    Motivation: in the seven-type benchmark ItyFuzz fired three times and every
+    time it was its *reentrancy* detector -- on a time_manipulation contract and
+    two denial_of_service contracts, neither of which it can detect at all. A
+    confirmation that reports only "a bug was found" is indistinguishable from one
+    that found the bug on the label, so every per-class figure was an upper bound.
+    """
+    if ech_rec and ech_rec.get("verdict") == "CONFIRMED" and ech_rec.get("vuln_type"):
+        return ech_rec["vuln_type"], "echidna-oracle"
+    for d in (ity_rec.get("detectors") or []):
+        cls = _DETECTOR_CLASS.get(d.strip().lower().replace(" ", "_"))
+        if cls:
+            return cls, f"ityfuzz-detector:{d}"
+    if ity_rec.get("verdict") == "BUG_FOUND":
+        dets = ",".join(ity_rec.get("detectors") or []) or "unnamed"
+        return None, f"ityfuzz-detector:{dets}(unmapped)"
+    return None, None
+
+
 def run_inline(path, args):
     name = os.path.basename(path)
     print(f"\n=== INLINE flow: {name} (self-contained) ===")
@@ -131,9 +164,11 @@ def run_inline(path, args):
     # 1) ItyFuzz -- free, no oracle, no API
     print("[1/2] ItyFuzz  (generic detectors, free) ...", flush=True)
     ity_stem = _fresh(os.path.join(SCRATCH, "ity"))
-    _run([PY, os.path.join(HERE, "run_ityfuzz_inline.py"), "--contract", path,
-          "--vuln-type", args.vuln_type or "?", "--budget", str(args.budget),
-          "--out", ity_stem])
+    stages_failed = []
+    if _run([PY, os.path.join(HERE, "run_ityfuzz_inline.py"), "--contract", path,
+             "--vuln-type", args.vuln_type or "?", "--budget", str(args.budget),
+             "--out", ity_stem]) != 0:
+        stages_failed.append("ityfuzz")
     ity = _read_report(ity_stem)
     ity_rec = ity[0] if ity else {}
 
@@ -151,12 +186,14 @@ def run_inline(path, args):
         cmd += (["--bug", args.vuln_type] if args.vuln_type else ["--all-strategies"])
         if args.coverage:
             cmd += ["--coverage"]
-        _run(cmd)
+        if _run(cmd) != 0:
+            stages_failed.append("echidna")
         ech_rec = _best_echidna(_read_report(ech_stem))
 
-    _verdict_inline(name, ity_rec, ech_rec)
+    _verdict_inline(name, ity_rec, ech_rec, stages_failed)
 
     if args.report:
+        _cc, _by = _confirmed_class(ity_rec, ech_rec)
         rec = {
             "target": name, "mode": "inline",
             "ityfuzz": ity_rec.get("verdict"),
@@ -166,11 +203,20 @@ def run_inline(path, args):
             "coverage": (ech_rec or {}).get("coverage"),
             "bug_found": (ity_rec.get("verdict") == "BUG_FOUND"
                          or (ech_rec or {}).get("verdict") == "CONFIRMED"),
+            # 1b -- WHICH class fired, not merely that something did
+            "confirmed_class": _cc,
+            "confirmed_by": _by,
+            "claimed_class": args.vuln_type,
+            "class_matches_label": (None if (_cc is None or not args.vuln_type)
+                                    else _cc == args.vuln_type),
+            # 1c -- a crashed stage must not read as a clean negative
+            "stages_failed": stages_failed,
+            "complete": not stages_failed,
         }
         json.dump(rec, open(args.report, "w"), indent=2)
 
 
-def _verdict_inline(name, ity_rec, ech_rec):
+def _verdict_inline(name, ity_rec, ech_rec, stages_failed=()):
     ity_v = ity_rec.get("verdict", "—")
     ity_extra = (" [" + ",".join(ity_rec.get("detectors", [])) + "]") if ity_rec.get("detectors") else ""
     ech_v = ech_rec.get("verdict", "— (not run)") if ech_rec else "— (not run)"
@@ -186,11 +232,22 @@ def _verdict_inline(name, ity_rec, ech_rec):
     print(f"\n{'='*52}\n  RESULT: {name}\n{'-'*52}")
     print(f"  ItyFuzz : {ity_v}{ity_extra}")
     print(f"  Echidna : {ech_v}{ech_extra}{ech_cov}")
+    cc, by = _confirmed_class(ity_rec, ech_rec)
     print(f"{'-'*52}")
+    if stages_failed:
+        # A stage that died must never be reported as "ran and found nothing".
+        # This has misled three times, once printing BUG FOUND while the
+        # generation stage was returning HTTP 404.
+        print(f"  STAGE FAILED : {', '.join(stages_failed)} exited non-zero")
     if found_by:
-        print(f"  VERDICT : ✅ BUG FOUND  (by {' + '.join(found_by)})")
+        cls = f"  [{cc}]" if cc else "  [class unknown]"
+        print(f"  VERDICT : BUG FOUND  (by {' + '.join(found_by)}){cls}")
+        if by:
+            print(f"            confirmed by: {by}")
+    elif stages_failed:
+        print(f"  VERDICT : INCOMPLETE - a stage crashed; this is NOT a clean negative")
     else:
-        print(f"  VERDICT : — fuzzed, no bug confirmed "
+        print(f"  VERDICT : - fuzzed, no bug confirmed "
               f"(ItyFuzz saw no generic bug; Echidna's oracle held/failed)")
     print("="*52)
 

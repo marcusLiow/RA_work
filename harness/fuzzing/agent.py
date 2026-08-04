@@ -975,24 +975,36 @@ def negative_control(harness_code, safe_src, solc_v, tag, rt_limit, rt_timeout):
 def soundness_gate(target, harness_code, solc_v, rt_v, rt_d, model,
                    tag, rt_limit, rt_timeout):
     """Validate a CONFIRMED via the negative control. Non-CONFIRMED passes through.
-    Cost-aware: only *suspect* (single-call) confirms pay for the LLM safe-twin.
-    Returns (final_verdict, soundness)."""
+    Returns (final_verdict, soundness).
+
+    EVERY confirmation pays for the negative control -- there is no fast path.
+
+    This used to skip the control for multi-call confirms on the theory that a
+    multi-step exploit sequence is unlikely to be reached by accident, so such a
+    confirmation could be "trusted". That theory was measured and is wrong: all 13
+    raw confirmations in the main benchmark passed this shortcut, and forcing the
+    control on every one of them found 4 provably unsound. The saving was ~7 cents
+    per confirmation; the cost was that the pipeline's own soundness field could
+    not be believed, and `verify_confirms.py` had to re-do the work afterwards.
+
+    `is_trivial_confirm` is retained: a single-call falsifying sequence is still a
+    useful *signal* (it is the shape of an always-false oracle), so it is recorded
+    on the result rather than used to skip verification."""
     if rt_v != "CONFIRMED":
-        return rt_v, "n/a"
+        return rt_v, "n/a", {}
     label = f"{target['contract']}/{target.get('vuln_type', 'reentrancy')}"
-    if not is_trivial_confirm(rt_d):
-        print(f"  [trust]   {label}: multi-call confirm, accepted")
-        return rt_v, "trusted"
+    # informational only -- never used to skip the control (see docstring)
+    signals = {"single_call_confirm": is_trivial_confirm(rt_d)}
     safe = make_safe_variant(target, model)
     if not safe:
-        return rt_v, "unverified"
+        return rt_v, "unverified", signals
     verdict = negative_control(harness_code, safe, solc_v, tag, rt_limit, rt_timeout)
     if verdict == "unsound":
         print(f"  [unsound] {label}: oracle confirms on a SAFE version too "
               f"-> downgrade to STATIC_ONLY")
-        return "STATIC_ONLY", "unsound"
+        return "STATIC_ONLY", "unsound", signals
     print(f"  [sound]   {label}: negative control -> {verdict}")
-    return rt_v, verdict
+    return rt_v, verdict, signals
 
 
 def generate_one(target, model, max_repairs, force,
@@ -1024,9 +1036,10 @@ def generate_one(target, model, max_repairs, force,
             rt_v, rt_d = runtime_check(out_sol, solc_v, rt_limit, rt_timeout)
             if rt_v != "ERROR":
                 if rt_v == "CONFIRMED":
-                    rt_v, meta["soundness"] = soundness_gate(
+                    rt_v, meta["soundness"], _sig = soundness_gate(
                         target, _existing_harness(out_sol) or "", solc_v, rt_v, rt_d,
                         model, f"{stem}__{vuln}", rt_limit, rt_timeout)
+                    meta.update(_sig)
                 meta["runtime"] = rt_v
                 print(f"  [cache] {name} -> runtime OK ({rt_v}), no regen")
                 return _save(meta_path, meta)
@@ -1117,14 +1130,14 @@ def generate_one(target, model, max_repairs, force,
                 soundness = "n/a"
             else:
                 # soundness gate: a CONFIRMED must survive the negative control
-                rt_v, soundness = soundness_gate(target, harness, solc_v, rt_v, rt_d,
-                                                 model, f"{stem}__{vuln}",
-                                                 rt_limit, rt_timeout)
+                rt_v, soundness, gate_signals = soundness_gate(
+                    target, harness, solc_v, rt_v, rt_d, model,
+                    f"{stem}__{vuln}", rt_limit, rt_timeout)
 
         meta = {"contract": name, "harness_file": out_sol,
                 "harness_contract": HARNESS_NAME, "solc": solc_v,
                 "hash": digest, "compiled": True, "runtime": rt_v,
-                "soundness": soundness, "hollow": harness_hollow,
+                "soundness": soundness, **gate_signals, "hollow": harness_hollow,
                 "attempts": attempt, "model": model}
         tag = f" (runtime {rt_v})" if rt_v else ""
         print(f"  [ok]    {name} -> {os.path.basename(out_sol)} "
