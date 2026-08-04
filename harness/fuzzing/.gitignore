@@ -11,3 +11,8 @@ origin_smoke.json
 mando_run_*.json
 verified_*.json
 bench_*.json
+
+# The repo root has a blanket `*.txt` rule (.gitignore:15), which silently
+# swallowed requirements.txt -- the one file whose whole purpose is making the
+# environment reproducible. Re-include it explicitly.
+!requirements.txt

@@ -1,0 +1,25 @@
+# MANDO-Fuzzer -- Python dependencies
+#
+# Pinned to the versions the reported results were produced with. Python 3.8.20.
+# NOTE: this covers the PYTHON side only. The pipeline also shells out to five
+# external binaries that pip cannot install -- see SETUP.md, which is not
+# optional: without them the fuzzer produces verdicts that look valid.
+
+# LLM client. Also used for Claude via the OpenAI-compatible endpoint
+# (OPENAI_BASE_URL=https://api.anthropic.com/v1/), so no second SDK is needed.
+openai==2.2.0
+
+# Echidna's compilation backend. Invoked as a binary, not imported, but
+# installed through pip and version-sensitive: the pipeline works around its
+# handling of relative imports by inlining harnesses rather than importing.
+crytic-compile==0.3.11
+
+# Per-contract compiler version switching. The corpus spans solc 0.4.x-0.8.x and
+# pragma handling is version-sensitive (see agent.relax_pragma).
+solc-select==1.2.0
+
+# Pulled in by crytic-compile / slither; pinned because the toolchain is
+# sensitive to their interaction.
+slither-analyzer==0.11.3
+web3==7.16.0
+requests==2.32.4
