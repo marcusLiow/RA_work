@@ -155,7 +155,9 @@ def score(preds, results):
 
 
 def run_fuzzer(targets, bug, budget=45, timeout=900, model="gpt-4o", limit=None):
-    """Fuzz each target with fuzz.py; return {filename: confirmed_bool}.
+    """Fuzz each target with fuzz.py.
+
+    Returns ({filename: confirmed_bool}, {filename: {class/stage metadata}}).
 
     Deliberately does NOT stop early on failure -- a contract the fuzzer cannot
     build is a datum about coverage, not a reason to abandon the run.
@@ -164,7 +166,7 @@ def run_fuzzer(targets, bug, budget=45, timeout=900, model="gpt-4o", limit=None)
     import tempfile
     todo = [t for t in targets if t["fuzzable"]][:limit] if limit else \
            [t for t in targets if t["fuzzable"]]
-    results, py = {}, sys.executable
+    results, details, py = {}, {}, sys.executable
     scratch = tempfile.mkdtemp(prefix="mando_fuzz_")
     for i, t in enumerate(todo, 1):
         rep = os.path.join(scratch, t["file"].replace("/", "_") + ".json")
@@ -175,12 +177,24 @@ def run_fuzzer(targets, bug, budget=45, timeout=900, model="gpt-4o", limit=None)
             r = json.load(open(rep))
             confirmed = bool(r.get("bug_found"))
             detail = f"ity={r.get('ityfuzz')} ech={r.get('echidna')}"
+            # Carry the bug class through. Without it a two-stage result cannot
+            # distinguish "confirmed the flagged bug" from "confirmed some other
+            # defect in the same contract" -- the wrong-bug-class defect. A
+            # crashed stage is likewise not a clean negative.
+            extra = {k: r.get(k) for k in
+                     ("confirmed_class", "confirmed_by", "class_matches_label",
+                      "stages_failed", "complete")}
+            if r.get("stages_failed"):
+                detail += f"  STAGE_FAILED={','.join(r['stages_failed'])}"
+            if r.get("class_matches_label") is False:
+                detail += f"  CLASS_MISMATCH(->{r.get('confirmed_class')})"
         except Exception as e:
-            confirmed, detail = False, f"ERROR {str(e)[:40]}"
+            confirmed, detail, extra = False, f"ERROR {str(e)[:40]}", {}
         results[t["file"]] = confirmed
+        details[t["file"]] = extra
         print(f"  [{i}/{len(todo)}] {t['file'][:38]:38} "
               f"{'BUG' if confirmed else '  -'}  {detail}", flush=True)
-    return results
+    return results, details
 
 
 def main():
@@ -225,7 +239,8 @@ def main():
     if args.run:
         print(f"\n=== fuzzing {sum(1 for t in targets if t['fuzzable'])} target(s) ===",
               flush=True)
-        results = run_fuzzer(targets, args.bug, args.budget, args.timeout, args.model)
+        results, details = run_fuzzer(targets, args.bug, args.budget,
+                                      args.timeout, args.model)
         # ---- ground truth enters HERE and nowhere earlier ----
         s = score(preds, results)
         print(f"\n{'='*58}\n  TWO-STAGE RESULT ({args.bug})\n{'='*58}")
@@ -241,6 +256,13 @@ def main():
         print("        to force the negative control before trusting any of it.")
         for t in targets:
             t["confirmed"] = results.get(t["file"])
+            t.update(details.get(t["file"]) or {})
+        mism = [t["file"] for t in targets if t.get("class_matches_label") is False]
+        if mism:
+            print(f"\n  WARNING: {len(mism)} confirmation(s) matched a DIFFERENT bug")
+            print(f"  class than the label -- these do not confirm the flagged bug:")
+            for f in mism:
+                print(f"    {f}")
         if args.out:
             with open(args.out, "w") as fh:
                 json.dump({"bug": args.bug, "targets": targets, "score": s}, fh, indent=2)

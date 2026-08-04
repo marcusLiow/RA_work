@@ -113,11 +113,26 @@ def main():
                            detectors=r.get("ityfuzz_detectors") or [],
                            bug_found=bool(r.get("bug_found")),
                            verdict=("BUG_FOUND" if r.get("bug_found") else "NO_BUG"), secs=secs)
+                # Forward-compatible passthrough. This used to be a hand-written
+                # whitelist, so every field fuzz.py learned to emit was silently
+                # dropped here -- confirmed_class, class_matches_label,
+                # stages_failed and complete were all invisible in benchmark
+                # output despite being written by the stage below. Copy anything
+                # the report carries that we have not already mapped, rather than
+                # re-listing fields each time one is added.
+                _mapped = {"ityfuzz", "echidna", "echidna_vuln",
+                           "ityfuzz_detectors", "bug_found", "target", "mode"}
+                for _k, _v in r.items():
+                    if _k not in _mapped and _k not in row:
+                        row[_k] = _v
             except Exception as e:
                 row.update(verdict="NO_REPORT", detail=str(e)[:80], secs=secs)
             rows.append(row)
             json.dump(rows, open(args.out + ".json", "w"), indent=2)
-            mark = "BUG" if row.get("bug_found") else "  -"
+            if row.get("stages_failed"):
+                row["verdict"] = "INCOMPLETE"      # not a clean negative (Phase 1c)
+            mark = ("BUG" if row.get("bug_found")
+                    else ("!!" if row.get("stages_failed") else "  -"))
             print(f"  [{i}/{len(files)}] {name[:24]} {mark}  ity={row.get('ityfuzz')} "
                   f"ech={row.get('echidna')} ({secs}s)", flush=True)
 
