@@ -1090,7 +1090,12 @@ def generate_one(target, model, max_repairs, force,
             continue
 
         rt_v = None
-        soundness = "n/a"
+        # BOTH must be pre-initialised: if rt_check is False the whole block below
+        # is skipped, and the meta dict at the end dereferences **gate_signals
+        # unconditionally. Pre-setting only 'soundness' (as this did) left
+        # gate_signals unbound on that path -- pylint E0606 caught what my first
+        # fix missed, because that fix only patched the inner STATIC_ONLY branch.
+        soundness, gate_signals = "n/a", {}
         if rt_check:
             corp = None
             if cov_repair:
