@@ -28,6 +28,40 @@ DEFAULT_DIR = config.FINDINGS_DIR
 BRANCH_RE = re.compile(r"(https?://github\.com/[^/]+/[^/]+/blob/)([^/]+)(/.+)")
 
 
+_LSREMOTE_CACHE = {}
+
+
+def resolve_branch_head(org_repo, branch, timeout=60):
+    """Resolve a branch name to a commit SHA with `git ls-remote`.
+
+    Why this exists: findings whose source_url points at /blob/main/ carry no
+    commit. The existing recovery borrows a SHA from a SIBLING finding in the same
+    repo, which fails entirely when NO finding for that repo is pinned -- all four
+    2025-11-brix-money findings were dropped for exactly that reason.
+
+    ls-remote needs no API token and no clone. The SHA it returns is the branch
+    head TODAY, not necessarily the code as audited, so callers must record the
+    provenance distinctly (sha_src='branch-head') rather than passing it off as
+    pinned. Audit-contest repos are normally frozen after the contest, so this is
+    usually the right commit, but "usually" is not "verifiably".
+
+    Returns a sha, or None (network failure, private repo, unknown branch).
+    """
+    key = (org_repo, branch)
+    if key in _LSREMOTE_CACHE:
+        return _LSREMOTE_CACHE[key]
+    sha = None
+    try:
+        r = subprocess.run(["git", "ls-remote", f"https://github.com/{org_repo}.git", branch],
+                           capture_output=True, text=True, timeout=timeout)
+        if r.returncode == 0 and r.stdout.strip():
+            sha = r.stdout.split()[0].strip() or None
+    except Exception:
+        sha = None
+    _LSREMOTE_CACHE[key] = sha
+    return sha
+
+
 def load_findings(d):
     """Return (usable, unusable). usable rows carry repo/sha/path + how the sha was obtained."""
     raw = []
@@ -64,10 +98,57 @@ def load_findings(d):
                                    "title": str(j.get("vulnerability_title", ""))[:70],
                                    "rewrite_url": new_url})
                     continue
-            unusable.append({"fid": fid, "reason": f"branch-only ({m.group(2)}), no sibling commit"})
+            # No sibling commit for this repo. Fall back to resolving the branch
+            # head directly -- otherwise the whole repo is silently dropped.
+            org_repo = "/".join(su.split("/")[3:5])
+            head = resolve_branch_head(org_repo, m.group(2))
+            if head:
+                new_url = m.group(1) + head + m.group(3)
+                info3 = fuzz_finding.parse_source_url(new_url)
+                if info3:
+                    usable.append({"fid": fid, "file": f, "repo": info3["repo"],
+                                   "sha": info3["sha"], "path": info3["path"],
+                                   "sha_src": f"branch-head({m.group(2)})",
+                                   "title": str(j.get("vulnerability_title", ""))[:70],
+                                   "rewrite_url": new_url})
+                    continue
+            unusable.append({"fid": fid,
+                             "reason": f"branch-only ({m.group(2)}), no sibling commit "
+                                       f"and branch head unresolvable"})
         else:
             unusable.append({"fid": fid, "reason": "no parseable github source_url"})
     return usable, unusable
+
+
+# Foundry emits this when a test forks a chain but no RPC endpoint is configured.
+_NO_RPC_RE = re.compile(r"transport error|Connection refused|os error 111|"
+                        r"could not instantiate forked environment", re.I)
+
+
+def needs_fork_rpc(clone_root, repo_dir_hint):
+    """True if the project's foundry.toml pins a fork block, i.e. its tests need
+    an ARCHIVE-node RPC to run at all.
+
+    Panoptic is the case in batch_1: foundry.toml carries
+    `fork_block_number = 18963715` with `eth_rpc_url = ""`, so forge tries to fork
+    mainnet at a December-2023 block against an empty endpoint and dies with
+    "Connection refused". That is an external dependency we do not have, NOT a
+    defect in this pipeline -- but reported as a bare BASE_FAIL the two are
+    indistinguishable, which is exactly how 7 findings looked like our failure.
+
+    Note this needs an ARCHIVE node: free public endpoints generally cannot serve
+    historical state at that height, so an API key from a provider is required.
+    """
+    try:
+        for d in glob.glob(os.path.join(clone_root, repo_dir_hint + "*")):
+            ft = os.path.join(d, "foundry.toml")
+            if os.path.isfile(ft):
+                t = open(ft, errors="ignore").read()
+                if re.search(r"fork_block_number\s*=\s*\d+", t):
+                    return True
+    except Exception:
+        pass
+    return False
 
 
 def run_floor(row, scratch, clone_root, timeout):
@@ -96,7 +177,15 @@ def run_floor(row, scratch, clone_root, timeout):
     dt = round(time.time() - t0)
     try:
         r = json.load(open(stem + ".json"))[0]
-        return r.get("verdict", "?"), str(r.get("detail", ""))[:150], dt
+        verdict, detail = r.get("verdict", "?"), str(r.get("detail", ""))[:150]
+        # Distinguish "this project needs a fork RPC we do not have" from
+        # "our harness failed". Same principle as separating a crashed stage
+        # from a clean negative: an environmental blocker must not read as a
+        # capability result.
+        if (verdict in ("BASE_FAIL", "ERROR", "?") and _NO_RPC_RE.search(detail or "")
+                and needs_fork_rpc(clone_root, row["repo"])):
+            return "NEEDS_FORK_RPC", (detail or "")[:150], dt
+        return verdict, detail, dt
     except Exception:
         return "NO_REPORT", "no report produced (clone/build/locate failed)", dt
 
