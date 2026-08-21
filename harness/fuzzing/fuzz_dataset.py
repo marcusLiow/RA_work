@@ -85,7 +85,14 @@ def resolve_bugs(path, args, labels):
 def build_targets(files, args, labels):
     targets = []
     for path in files:
-        src = open(path).read()
+        # LEAK B: candidate_lines() parses `@vulnerable_at_lines`, which is the
+        # dataset's GROUND-TRUTH annotation -- and the prompt then presents it as
+        # "Static analyzer's suspected vulnerable lines". That is the answer key
+        # wearing a static-analyser label. Strip before deriving anything from the
+        # source, so candidate_lines comes back empty unless a real predictor
+        # supplies it (fuzz_finding.py passes the finding's referenced_lines; a
+        # MANDO-driven run should pass MANDO's predicted lines).
+        src = agent.strip_ground_truth(open(path).read())
         base = {"contract": os.path.basename(path), "source_path": path,
                 "pragma": detect_pragma(src), "candidate_lines": candidate_lines(src)}
         bugs = resolve_bugs(path, args, labels)

@@ -247,8 +247,44 @@ def _pick_focus(src, names):
     return best or (names[-1] if names else None)
 
 
+
+# --------------------------------------------------------------------- leakage
+# SmartBugs-curated contracts carry the answer inline:
+#     * @vulnerable_at_lines: 27
+#     // <yes> <report> REENTRANCY
+# Those markers exist so researchers can SCORE a run. Feeding them to the model
+# that writes the test means handing over the answer key, and every detection
+# number measured that way is inflated by an unknown amount.
+#
+# Worse for this project specifically: the thesis is "MANDO flags -> the fuzzer
+# confirms". If the fuzzer is given the true line instead of MANDO's prediction,
+# the two-stage architecture is not being tested at all.
+#
+# Stripped from the in-memory COPY only; the dataset file is never written (same
+# contract as relax_pragma/assemble). Line NUMBERS are preserved -- the marker
+# text is blanked in place rather than the line deleted -- so any line-based
+# reasoning downstream still lines up with the original file.
+_GT_MARKER_RE = re.compile(r"//\s*<yes>\s*<report>.*$", re.M)
+_GT_HEADER_RE = re.compile(r"@vulnerable_at_lines\s*:.*$", re.M)
+
+STRIP_GROUND_TRUTH = os.environ.get("MANDO_KEEP_GROUND_TRUTH", "") == ""
+
+
+def strip_ground_truth(src):
+    """Remove inline ground-truth annotations, preserving line count.
+
+    Set MANDO_KEEP_GROUND_TRUTH=1 to disable (for a deliberate leak-magnitude
+    experiment only -- never for a reported number).
+    """
+    if not STRIP_GROUND_TRUTH or not src:
+        return src
+    src = _GT_MARKER_RE.sub("//", src)
+    src = _GT_HEADER_RE.sub("", src)
+    return src
+
+
 def build_user_prompt(target):
-    src = open(target["source_path"]).read()
+    src = strip_ground_truth(open(target["source_path"]).read())
     names = _CONTRACT_RE.findall(src)
     focus = _pick_focus(src, names)
     iface = extract_interface(src, focus)
@@ -943,7 +979,7 @@ def make_safe_variant(target, model):
              "visibility IDENTICAL so an existing test harness still compiles. "
              "Solidity only, no fences, no commentary.")
     usr_p = (f"Vulnerability to remove: {vuln}.\nApply this fix: {fix}\n\n"
-             f"Contract:\n{open(target['source_path']).read()}\n\n"
+             f"Contract:\n{strip_ground_truth(open(target['source_path']).read())}\n\n"
              "Output the full corrected contract.")
     try:
         safe = extract_solidity(
