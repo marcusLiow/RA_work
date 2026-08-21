@@ -1127,7 +1127,7 @@ def generate_one(target, model, max_repairs, force,
                 if best_static["harness"] != harness:
                     harness, harness_hollow = best_static["harness"], best_static["hollow"]
                     open(out_sol, "w").write(assemble(src, harness, solc_v))
-                soundness = "n/a"
+                soundness, gate_signals = "n/a", {}
             else:
                 # soundness gate: a CONFIRMED must survive the negative control
                 rt_v, soundness, gate_signals = soundness_gate(

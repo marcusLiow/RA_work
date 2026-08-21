@@ -23,3 +23,9 @@ solc-select==1.2.0
 slither-analyzer==0.11.3
 web3==7.16.0
 requests==2.32.4
+
+# Static checks. pyflakes catches undefined/unbound locals -- the class of bug
+# that crashed 27% of the first 128-contract baseline run and was invisible until
+# the runs were instrumented to notice a non-zero exit.
+#   python -m pyflakes *.py
+pyflakes==3.0.1
