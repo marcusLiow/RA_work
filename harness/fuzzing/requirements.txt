@@ -24,8 +24,15 @@ slither-analyzer==0.11.3
 web3==7.16.0
 requests==2.32.4
 
-# Static checks. pyflakes catches undefined/unbound locals -- the class of bug
-# that crashed 27% of the first 128-contract baseline run and was invisible until
-# the runs were instrumented to notice a non-zero exit.
-#   python -m pyflakes *.py
+# Static checks.
+#
+# CORRECTION: an earlier note here claimed pyflakes catches unbound locals. It
+# does NOT -- verified against a minimal reproduction of the exact bug that
+# crashed 27% of a 128-contract run. pyflakes reports nothing for a name assigned
+# in only one branch and used unconditionally. pylint E0606 catches it.
+#
+# Run BOTH before committing:
+#   python -m pyflakes *.py                                    # unused/undefined
+#   python -m pylint --disable=all --enable=E0601,E0606,E0602 *.py   # unbound locals
 pyflakes==3.0.1
+pylint
