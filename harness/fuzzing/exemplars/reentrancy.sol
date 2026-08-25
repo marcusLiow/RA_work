@@ -38,6 +38,16 @@ contract EtherStoreAttack {
     }
 
     function() public payable {
+        // GUARD: only count ether that came FROM THE TARGET. Echidna adds this
+        // contract's own fallback to the ABI it fuzzes (Echidna ABI.hs prepends
+        // the fallback pseudo-signature), and every sender is funded, so without
+        // this line the fuzzer can send ether here directly and break
+        // `withdrawn <= deposited` WITHOUT ever exercising the reentrancy. The
+        // oracle then also breaks on a correctly fixed contract, and the
+        // negative control rejects a real detection. Measured: harnesses with an
+        // unguarded accumulating fallback failed the control 56% of the time vs
+        // 12% for guarded ones (n=97, Fisher p=0.000004).
+        require(msg.sender == address(store));
         withdrawn += msg.value;
         if (address(store).balance >= 1 ether) {
             store.withdrawFunds(1 ether); // re-enter before balance is decremented

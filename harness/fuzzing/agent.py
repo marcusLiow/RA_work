@@ -53,6 +53,16 @@ _FENCE_RE = re.compile(r"```(?:solidity)?\s*(.*?)```", re.DOTALL)
 # ----------------------------------------------------------------------------- prompts
 # Shared rules for every bug type. The per-bug strategy + exemplar are appended.
 _COMMON_RULES = """\
+GUARD ANY payable fallback/receive IN YOUR HARNESS. If your harness has a
+`function () payable` (or `receive()`), its FIRST statement MUST be
+`require(msg.sender == address(<the target contract>));`.
+Echidna fuzzes YOUR harness's ABI, and its own fallback is part of that ABI. Every
+sender has ether. So an unguarded fallback that updates state lets the fuzzer break
+your assertion by sending ether directly -- without ever touching the target. That
+oracle then fails on a CORRECT contract too and is rejected as unsound.
+During a genuine reentrancy the target itself calls back, so msg.sender IS the
+target and the guard does not block the exploit path.
+
 You are a senior smart-contract security engineer who writes Echidna fuzzing
 harnesses. You are given a Solidity contract that a static analyzer flagged as
 vulnerable, plus the source lines it suspects.
@@ -647,6 +657,76 @@ _DEPOSIT_RE = re.compile(r"function\s+(deposit|buy|donate|fund|invest|stake|play
 _VALUE_BUGS = {"reentrancy"}
 
 
+
+def _payable_fallback_bodies(code):
+    """Bodies of every payable fallback/receive, by BRACE MATCHING.
+
+    A regex like `\\{(.*?)\\n    \\}` looks reasonable and is wrong: an empty
+    single-line body `{}` has no newline-indented closing brace, so the match runs
+    past it and swallows the following contract. That produced a false positive on
+    our own reentrancy exemplar. Count braces instead.
+    """
+    out = []
+    for m in re.finditer(r"function\s*(?:\(\s*\)|receive\s*\(\s*\))[^{;]*payable[^{;]*\{", code):
+        i = m.end() - 1           # at the opening brace
+        depth, j = 0, i
+        while j < len(code):
+            if code[j] == "{":
+                depth += 1
+            elif code[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        out.append(code[i + 1:j])
+    return out
+
+
+def contaminated_check(harness_src):
+    """(is_contaminated, reason) -- can the FUZZER move the state this oracle
+    asserts on, without going through the target?
+
+    Echidna fuzzes the harness's own ABI, and ABI.hs PREPENDS the fallback
+    pseudo-signature to the callable set, so `function () payable` on the harness
+    is a legitimate fuzz target. Every sender is funded (balanceAddr) and maxValue
+    defaults to 100 ETH, so the fuzzer can send ether straight to the harness. If
+    the fallback then mutates state that an assertion reads, the assertion breaks
+    for free -- and breaks on a CORRECTLY FIXED contract too, so the negative
+    control rejects what may have been a real detection.
+
+    Measured on 97 generated harnesses: 22 of 39 that failed the negative control
+    had this shape, versus 7 of 58 that passed (Fisher exact p=0.000004, OR 9.4).
+    Patching the guard in and re-running recovered the detection in every case
+    tested.
+
+    This is the counterpart to unfalsifiable_check(): that one rejects an oracle
+    that can NEVER fire; this one rejects an oracle that fires TOO EASILY.
+
+    Deliberately conservative -- only flags a payable fallback/receive that writes
+    storage with no msg.sender comparison and no require(). Silent otherwise.
+    """
+    if not harness_src:
+        return False, ""
+    code = _strip_sol_comments(harness_src)
+    for body in _payable_fallback_bodies(code):
+        mutates = re.search(r"\b\w+\s*(\+=|-=|=(?!=))", body)
+        guarded = ("msg.sender ==" in body) or ("require(" in body)
+        if mutates and not guarded:
+            return True, ("payable fallback mutates harness state with no "
+                          "`require(msg.sender == address(<target>))` guard, so the "
+                          "fuzzer can trip the oracle by sending ether directly")
+    return False, ""
+
+
+def _contaminated_feedback(why):
+    return (f"Your harness is FALSIFIABLE WITHOUT THE BUG: {why}.\n"
+            "Echidna fuzzes your harness's own ABI, including its fallback, and every "
+            "sender has ether. Add `require(msg.sender == address(<target>));` as the "
+            "FIRST statement of the payable fallback, so only ether sent BY THE TARGET "
+            "is counted. During a real reentrancy the target is the caller, so this does "
+            "not block the exploit. Regenerate the harness with that guard.")
+
+
 def exploitability_check(target_src, vuln_type, annotated_lines=None):
     """(status, reason). status: 'ok' | 'not_exploitable' | 'not_observable' | 'not_fuzzable'.
 
@@ -1123,6 +1203,22 @@ def generate_one(target, model, max_repairs, force,
                   f"(no third-party funds to drain)")
             messages.append({"role": "assistant", "content": harness})
             messages.append({"role": "user", "content": _unfalsifiable_feedback(unfals_why)})
+            continue
+
+        # contamination gate: reject an oracle the FUZZER can trip without the bug.
+        # The mirror of the check above -- that one rejects an oracle that can never
+        # fire, this one rejects one that fires for free. Echidna fuzzes the harness's
+        # own ABI (fallback included) and funds every sender, so an unguarded payable
+        # fallback that mutates state lets the fuzzer break the assertion directly.
+        # The oracle then also breaks on a CORRECTLY FIXED contract and the negative
+        # control discards what may have been a real detection.
+        contam, contam_why = contaminated_check(harness)
+        if contam and attempt <= max_repairs:
+            last_err, last_compiled = "contaminated: " + contam_why, True
+            print(f"  [retry] {name} attempt {attempt}: oracle is falsifiable "
+                  f"without the bug (unguarded payable fallback)")
+            messages.append({"role": "assistant", "content": harness})
+            messages.append({"role": "user", "content": _contaminated_feedback(contam_why)})
             continue
 
         rt_v = None

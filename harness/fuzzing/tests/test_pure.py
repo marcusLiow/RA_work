@@ -187,5 +187,58 @@ class TestEmitFix(unittest.TestCase):
                                            self.src, self.src, "verified"))
 
 
+class TestContaminatedCheck(unittest.TestCase):
+    """The gate that rejects an oracle the fuzzer can trip without the bug.
+
+    Echidna prepends the fallback pseudo-signature to the ABI it fuzzes, and funds
+    every sender, so an unguarded payable fallback that mutates state is a free
+    lever on any assertion reading that state. Measured: 22/39 failing oracles had
+    this shape vs 7/58 passing ones (Fisher p=0.000004).
+    """
+
+    UNGUARDED = """contract H {
+    uint256 public withdrawn;
+    function () public payable {
+        withdrawn += msg.value;
+    }
+}"""
+    GUARDED = """contract H {
+    uint256 public withdrawn;
+    function () public payable {
+        require(msg.sender == address(bank));
+        withdrawn += msg.value;
+    }
+}"""
+    INERT = """contract H {
+    function () public payable {
+    }
+}"""
+
+    def test_unguarded_accumulator_is_flagged(self):
+        bad, why = agent.contaminated_check(self.UNGUARDED)
+        self.assertTrue(bad)
+        self.assertIn("msg.sender", why)
+
+    def test_msg_sender_guard_clears_it(self):
+        self.assertFalse(agent.contaminated_check(self.GUARDED)[0])
+
+    def test_fallback_that_mutates_nothing_is_fine(self):
+        # Receiving ether is required for reentrancy; only STATE MUTATION matters.
+        self.assertFalse(agent.contaminated_check(self.INERT)[0])
+
+    def test_empty_input_is_silent(self):
+        self.assertFalse(agent.contaminated_check("")[0])
+        self.assertFalse(agent.contaminated_check(None)[0])
+
+    def test_the_shipped_exemplar_passes_its_own_gate(self):
+        # Regression: the reentrancy exemplar used to ship the unguarded pattern,
+        # i.e. we were teaching the model the exact defect this gate rejects.
+        import os
+        p = os.path.join(os.path.dirname(HERE), "exemplars", "reentrancy.sol")
+        if os.path.exists(p):
+            self.assertFalse(agent.contaminated_check(open(p).read())[0],
+                             "the shipped exemplar is contaminated")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

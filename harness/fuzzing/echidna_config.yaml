@@ -17,3 +17,13 @@ balanceAddr: 10000000000000000000
 
 # Suppress noisy output
 coverage: false
+
+# Generated transactions carry no ether. Echidna's default maxValue is 100 ETH and
+# every sender is funded (balanceAddr below), which lets the fuzzer send ether
+# straight to the HARNESS's own fallback -- breaking accounting oracles without
+# ever exercising the target. Harness constructors fund the attacker themselves,
+# so the exploit path is unaffected.
+# NOTE: balanceAddr: 0 does NOT achieve this. Echidna MINTS ether on transfer
+# (setupTx increments the destination and never debits the sender), so the sender's
+# balance is not the constraint. maxValue is.
+maxValue: 0
