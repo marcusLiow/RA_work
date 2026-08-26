@@ -131,3 +131,64 @@ All artifacts were cached: 43/43 twins, 43/43 harnesses. No API calls.
 
 **Not yet done:** the plan's hand-validation of 5 records by eye. The automated
 split should be spot-checked before these numbers are quoted anywhere.
+
+---
+
+# CORRECTION (same day, after the root cause was found and fixed)
+
+**The headline above is wrong.** It reported 39 of 43 rejections as genuine oracle
+failures. **The true figure is 17.**
+
+Tracing one failure to Echidna's falsifying call sequence showed the fuzzer was
+breaking the assertion by calling the HARNESS's own payable fallback and sending it
+ether — never touching the target. 22 of the 39 had that shape. Regenerating all 22
+through the fixed pipeline (guarded exemplar + prompt rule + `contaminated_check`
+gate + `maxValue: 0`):
+
+    guarded now : 22/22
+    soundness   : 19 verified, 3 do not confirm
+
+**What the 43 rejections actually were:**
+
+| | |
+|---|---|
+| invalid control (bad twin) | 4 |
+| **harness contamination — recovered as verified** | **19** |
+| contaminated, still does not confirm | 3 |
+| genuine oracle failure | **17** |
+
+**Corrected totals: verified 59 → 78, unsound 43 → 24.**
+
+## The per-class result explains everything
+
+| bug class | genuine oracle failures, before | after |
+|---|---|---|
+| **reentrancy** | **23** | **2** |
+| access_control | 7 | 7 |
+| unchecked_low_level_calls | 4 | 4 |
+| time_manipulation | 3 | 2 |
+| arithmetic | 2 | 2 |
+
+The reentrancy concentration that motivated this whole investigation — 25 of 43 —
+was never about reentrancy oracles being hard to write. **Reentrancy is the only
+class whose harness structurally requires a payable fallback**, to receive drained
+ether and re-enter. That fallback is the contamination vector. Every other class
+is essentially unchanged.
+
+## What still stands from the original run
+
+- The twins were fine: 97/102 valid, 102/102 still running. The fix generator was
+  never the problem.
+- Gate 2 could not be thresholded — no dead twins exist.
+- `buggy_49.sol` is still recorded verified on a twin Slither says is vulnerable.
+- 4 rejections still rest on invalid controls and are re-queue candidates.
+
+## What this changes for the project's central claim
+
+"Property expression is the bottleneck" was inferred from two things: the coverage
+diagnostic (fuzzer reached the line in 9 of 10 misses) and this adjudication. The
+second leg is now much weaker — most of what looked like bad properties was a
+harness defect, and it was ours.
+
+**Every detection figure in this project was produced by a pipeline that generated
+contaminated harnesses.** They need re-measuring.
