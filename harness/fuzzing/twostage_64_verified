@@ -1,0 +1,178 @@
+[
+  {
+    "type": "access_control",
+    "file": "proxy.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 0,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "FibonacciBalance.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 0,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "reentrancy",
+    "file": "reentrancy_simple.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "reentrancy",
+    "bug_found": true,
+    "_mando": 0,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "mapping_write.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 0,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "reentrancy",
+    "file": "0x173566176a1deebb47569c8366e84ba7b10b3b8b.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "reentrancy",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 0,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "0x0ef23ae0a27130999bf9d886e9598ff355ecf323.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 0,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "parity_wallet_bug_2.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 0,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "buggy_25.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "buggy_44.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "reentrancy",
+    "file": "buggy_24.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "reentrancy",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "buggy_43.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "reentrancy",
+    "file": "buggy_16.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "reentrancy",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "buggy_32.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "reentrancy",
+    "file": "buggy_47.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "reentrancy",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "buggy_21.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  },
+  {
+    "type": "access_control",
+    "file": "buggy_19.sol",
+    "detect": "SELF_CONTAINED",
+    "echidna": "CONFIRMED",
+    "echidna_vuln": "access_control",
+    "bug_found": true,
+    "_mando": 1,
+    "_truth": 1,
+    "soundness": "verified"
+  }
+]
