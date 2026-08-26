@@ -87,11 +87,29 @@ This is a general result about LLM-generated fuzzing harnesses, not a quirk of o
 the bug classes needing the most harness machinery are the ones most exposed to
 harness-induced false positives.
 
-## 5. What this costs us
+## 5. Re-measured detection figures (post-fix, soundness-gated)
 
-**Every detection figure in the project was produced by a pipeline generating
-contaminated harnesses**, and needs re-measuring. A clean two-stage run is under
-way.
+Every previous detection figure came from a pipeline generating contaminated
+harnesses. The two-stage benchmark was re-run on the same 64 contracts with the
+same seed, and every confirmation put through the negative control.
+
+|                              | before | after |
+|------------------------------|--------|-------|
+| correct flags                | 68% (13/19) | **74% (14/19)** |
+| bugs caught                  | 46% (13/28) | **50% (14/28)** |
+| MANDO false positives rejected | 14/20 | **15/20** |
+| fuzzer alone, precision      | 76% | **79%** |
+
+**All 14 confirmations passed the negative control — 0 unsound.** 9 of the 14 are
+mainnet-scraped `0x` contracts rather than synthetic SolidiFI files, a better mix
+than earlier runs. 14 remediation diffs were emitted as a by-product.
+
+**The end-to-end gain is one contract on each measure, which is smaller than the
+adjudication implies.** That is worth stating rather than glossing: the
+contamination defect cost us mainly at the *verification* stage, where sound
+confirmations were being discarded after the fact. It shows up dramatically in the
+adjudication (39 → 17) and modestly in detection, because most contaminated
+harnesses still found the bug — they just could not prove it soundly.
 
 The claim "property expression is the bottleneck" rested on two legs — a coverage
 diagnostic (the fuzzer reached the vulnerable line in 9 of 10 misses) and this
